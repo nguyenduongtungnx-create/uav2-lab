@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#245fe8">
+  <meta name="description" content="Sổ tay UAV-2: học giao thức truyền lệnh bảo mật trên bàn thử, kiểm tra từng byte và ôn bảo vệ.">
+  <link rel="icon" href="./icon.svg">
+  <script>
+    const pair = location.hash.match(/^#\/lab\?pair=(\d{4,5}-[a-f0-9]{32})$/)
+    if (pair) {
+      history.replaceState(null, '', '#/lab')
+      sessionStorage.setItem('uav2.pair', pair[1])
+    }
+    if (!location.hash || location.hash === '#/tong-quan') {
+      const hero = document.createElement('link')
+      Object.assign(hero, { rel: 'preload', as: 'image', href: './drone.svg', fetchPriority: 'high' })
+      document.head.append(hero)
+    }
+  </script>
+  <title>UAV-2 · Sổ tay bảo vệ</title>
+  <script type="module" crossorigin src="./assets/index-BZQRs75G.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-tyrffBCw.css">
+</head>
+<body><div id="root"></div></body>
+</html>
