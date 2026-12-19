@@ -18,7 +18,76 @@ const VALID_SLUG_RE = /^[a-zA-Z0-9._-]+$/;
 
 const KEY_STORAGE = "uav2.gemini.apiKey";
 const MODEL_STORAGE = "uav2.gemini.model";
+const EFFORT_STORAGE = "uav2.gemini.effort";
 const MODELS_CACHE_STORAGE = "uav2.gemini.models";
+
+export const THINKING_LEVEL_LABELS = {
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+};
+
+const ALL_LEVELS = ["minimal", "low", "medium", "high", "xhigh"];
+const G4_XHIGH_LEVELS = ["low", "medium", "high", "xhigh"];
+const STANDARD_LEVELS = ["low", "medium", "high"];
+const FLASH_MINIMAL_LEVELS = ["minimal", "low", "medium", "high"];
+
+export function getGeminiThinkingLevels(slug) {
+  const s = (slug ?? "").toLowerCase();
+  if (s === "gemini-helium" || s.startsWith("gemini-helium-")) return ALL_LEVELS;
+  if (
+    s.startsWith("gemini-4-neon") ||
+    s.startsWith("gemini-4-hydrogen")
+  ) {
+    return G4_XHIGH_LEVELS;
+  }
+  if (
+    s.startsWith("gemini-4-carbon") ||
+    s.startsWith("gemini-4-argon") ||
+    s.startsWith("gemini-3.8-flash")
+  ) {
+    return STANDARD_LEVELS;
+  }
+  if (
+    s.startsWith("gemini-3.6-flash") ||
+    s.startsWith("gemini-3.5-flash-lite") ||
+    s.startsWith("gemini-3.1-flash-lite") ||
+    s.startsWith("gemini-3-flash-preview")
+  ) {
+    return FLASH_MINIMAL_LEVELS;
+  }
+  return STANDARD_LEVELS;
+}
+
+export function getGeminiEffort(modelSlug) {
+  try {
+    const saved = (localStorage.getItem(EFFORT_STORAGE) ?? "").trim();
+    if (!saved) return "";
+    const allowed = getGeminiThinkingLevels(modelSlug);
+    return allowed.includes(saved) ? saved : "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveGeminiEffort(effort, modelSlug) {
+  const clean = (effort ?? "").trim();
+  const allowed = modelSlug ? getGeminiThinkingLevels(modelSlug) : ALL_LEVELS;
+  const next = clean && allowed.includes(clean) ? clean : "";
+  try {
+    if (next) localStorage.setItem(EFFORT_STORAGE, next);
+    else localStorage.removeItem(EFFORT_STORAGE);
+  } catch {}
+  return next;
+}
+
+export function formatGeminiModeLabel(slug, effort, models = null) {
+  const name = getGeminiModelName(slug, models).replace(/\s*\(Mặc định\)$/, "");
+  const levelLabel = effort ? THINKING_LEVEL_LABELS[effort] ?? effort : "Mặc định";
+  return `${name} · ${levelLabel}`;
+}
 
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].slug;
 
@@ -241,6 +310,7 @@ function extractStepsText(payload) {
 export async function streamGeminiAnswer({
   apiKey,
   model = DEFAULT_GEMINI_MODEL,
+  thinkingLevel = "",
   systemInstruction,
   contextPrompt,
   history = [],
@@ -250,15 +320,27 @@ export async function streamGeminiAnswer({
   const clean = (apiKey ?? "").trim();
   if (!clean) throw new Error("missing_key");
 
+  const activeModel = model || DEFAULT_GEMINI_MODEL;
+  const allowedLevels = getGeminiThinkingLevels(activeModel);
+  const validLevel =
+    thinkingLevel && allowedLevels.includes(thinkingLevel) ? thinkingLevel : "";
+  const maxOutputTokens =
+    validLevel === "xhigh"
+      ? 8192
+      : validLevel === "low" || validLevel === "minimal"
+        ? 2048
+        : 4096;
+
+  const generationConfig = { max_output_tokens: maxOutputTokens };
+  if (validLevel) generationConfig.thinking_level = validLevel;
+
   const body = {
-    model: model || DEFAULT_GEMINI_MODEL,
+    model: activeModel,
     system_instruction: systemInstruction,
     input: buildInputText(contextPrompt, history),
     store: false,
     stream: true,
-    generation_config: {
-      max_output_tokens: 1200,
-    },
+    generation_config: generationConfig,
   };
 
   const res = await fetch(`${GEMINI_API_BASE}/interactions`, {
