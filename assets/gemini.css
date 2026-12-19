@@ -1,0 +1,128 @@
+.qa-gemini-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qa-gemini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.qa-gemini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64f1d1;
+}
+
+.qa-gemini-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #55e2c6;
+  flex: none;
+}
+
+.qa-gemini-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.qa-gemini-key-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.qa-gemini-input {
+  flex: 1;
+  min-width: 0;
+  background: #0d1623;
+  color: #ebf4ff;
+  border: 1px solid #384c65;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.qa-gemini-input:focus {
+  border-color: var(--blue);
+}
+
+.qa-cloud .qa-gemini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #384c65;
+  border-radius: 8px;
+  background: #0d1623;
+  color: #deebff;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qa-cloud .qa-gemini-btn:not(:disabled):hover {
+  background: #213449;
+  color: #fff;
+}
+
+.qa-cloud .qa-gemini-btn-primary {
+  border-color: transparent;
+  background: var(--blue);
+  color: #062c29;
+}
+
+.qa-cloud .qa-gemini-btn-primary:not(:disabled):hover {
+  background: #6ef0d6;
+  color: #052220;
+}
+
+.qa-gemini-model {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qa-gemini-model select {
+  width: 100%;
+  font-size: 13px;
+}
+
+.qa-gemini-note {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.qa-gemini-status {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #64f1d1;
+}
+
+.qa-gemini-status-err {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #ffda99;
+}
