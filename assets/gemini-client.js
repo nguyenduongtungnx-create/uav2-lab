@@ -1,20 +1,57 @@
-export const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1";
+export const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 export const GEMINI_MODELS = [
-  { slug: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen (Mặc định)" },
-  { slug: "gemini-4-argon", name: "Gemini 4 Argon (Suy luận nhanh)" },
-  { slug: "gemini-4-neon", name: "Gemini 4 Neon (Cân bằng cao cấp)" },
-  { slug: "gemini-4-carbon", name: "Gemini 4 Carbon (Suy luận sâu)" },
-  { slug: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite (Siêu nhanh)" },
+  { slug: "gemini-helium", name: "Gemini Helium (Mặc định)" },
+  { slug: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+  { slug: "gemini-4-argon", name: "Gemini 4 Argon" },
+  { slug: "gemini-4-neon", name: "Gemini 4 Neon" },
+  { slug: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+  { slug: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite" },
 ];
+
+const CURATED_ORDER = new Map(GEMINI_MODELS.map((m, i) => [m.slug, i]));
+const CURATED_NAMES = new Map(GEMINI_MODELS.map((m) => [m.slug, m.name]));
+
+const EXCLUDED_MODEL_RE =
+  /(embedding|imagen|veo|tts|audio|transcribe|live|aqa|robotics|computer-use|-image|lyria|decision|genie|nano-banana|learnlm|whisper)/i;
+const VALID_SLUG_RE = /^[a-zA-Z0-9._-]+$/;
 
 const KEY_STORAGE = "uav2.gemini.apiKey";
 const MODEL_STORAGE = "uav2.gemini.model";
+const MODELS_CACHE_STORAGE = "uav2.gemini.models";
 
 export const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0].slug;
 
-export function getGeminiModelName(slug) {
-  return GEMINI_MODELS.find((m) => m.slug === slug)?.name ?? slug;
+export function getCachedGeminiModels() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MODELS_CACHE_STORAGE) ?? "null");
+    if (Array.isArray(raw) && raw.length) {
+      const cleaned = raw.filter(
+        (m) =>
+          m &&
+          typeof m.slug === "string" &&
+          VALID_SLUG_RE.test(m.slug) &&
+          typeof m.name === "string"
+      );
+      if (cleaned.length) return cleaned;
+    }
+  } catch {}
+  return GEMINI_MODELS;
+}
+
+export function saveCachedGeminiModels(models) {
+  try {
+    if (Array.isArray(models) && models.length) {
+      localStorage.setItem(MODELS_CACHE_STORAGE, JSON.stringify(models));
+    } else {
+      localStorage.removeItem(MODELS_CACHE_STORAGE);
+    }
+  } catch {}
+}
+
+export function getGeminiModelName(slug, models = null) {
+  const list = Array.isArray(models) && models.length ? models : getCachedGeminiModels();
+  return list.find((m) => m.slug === slug)?.name ?? CURATED_NAMES.get(slug) ?? slug;
 }
 
 export function getGeminiKey() {
@@ -37,24 +74,22 @@ export function saveGeminiKey(apiKey) {
 export function clearGeminiKey() {
   try {
     localStorage.removeItem(KEY_STORAGE);
+    localStorage.removeItem(MODELS_CACHE_STORAGE);
   } catch {}
 }
 
 export function getGeminiModel() {
   try {
     const saved = (localStorage.getItem(MODEL_STORAGE) ?? "").trim();
-    return GEMINI_MODELS.some((m) => m.slug === saved)
-      ? saved
-      : DEFAULT_GEMINI_MODEL;
+    return saved && VALID_SLUG_RE.test(saved) ? saved : DEFAULT_GEMINI_MODEL;
   } catch {
     return DEFAULT_GEMINI_MODEL;
   }
 }
 
 export function saveGeminiModel(slug) {
-  const next = GEMINI_MODELS.some((m) => m.slug === slug)
-    ? slug
-    : DEFAULT_GEMINI_MODEL;
+  const clean = (slug ?? "").trim();
+  const next = clean && VALID_SLUG_RE.test(clean) ? clean : DEFAULT_GEMINI_MODEL;
   try {
     localStorage.setItem(MODEL_STORAGE, next);
   } catch {}
@@ -111,21 +146,64 @@ async function readErrorMessage(response) {
   }
 }
 
-export async function verifyGeminiKey(apiKey, signal) {
+export function normalizeGeminiModels(rawModels) {
+  const map = new Map();
+  for (const item of rawModels ?? []) {
+    const rawName = typeof item?.name === "string" ? item.name : "";
+    const slug = rawName.startsWith("models/") ? rawName.slice(7) : rawName;
+    if (!slug || !slug.startsWith("gemini-") || !VALID_SLUG_RE.test(slug)) continue;
+    if (EXCLUDED_MODEL_RE.test(slug)) continue;
+    const methods = item?.supportedGenerationMethods;
+    if (Array.isArray(methods) && methods.length && !methods.includes("generateContent")) {
+      continue;
+    }
+    const label =
+      CURATED_NAMES.get(slug) ??
+      (typeof item?.displayName === "string" && item.displayName.trim()
+        ? item.displayName.trim()
+        : slug);
+    map.set(slug, { slug, name: label });
+  }
+  const list = [...map.values()].sort((a, b) => {
+    const ia = CURATED_ORDER.has(a.slug) ? CURATED_ORDER.get(a.slug) : 999;
+    const ib = CURATED_ORDER.has(b.slug) ? CURATED_ORDER.get(b.slug) : 999;
+    if (ia !== ib) return ia - ib;
+    return b.slug.localeCompare(a.slug);
+  });
+  return list.length ? list : GEMINI_MODELS;
+}
+
+export async function fetchGeminiModels(apiKey, signal) {
   const clean = (apiKey ?? "").trim();
   if (!clean) throw new Error("missing_key");
-  const res = await fetch(`${GEMINI_API_BASE}/models?pageSize=5`, {
-    method: "GET",
-    headers: { "x-goog-api-key": clean },
-    credentials: "omit",
-    cache: "no-store",
-    signal,
-  });
-  if (!res.ok) {
-    const detail = await readErrorMessage(res);
-    throw new Error(mapHttpError(res.status, detail));
+  const all = [];
+  let pageToken = "";
+  for (let page = 0; page < 3; page++) {
+    const qs = new URLSearchParams({ pageSize: "200" });
+    if (pageToken) qs.set("pageToken", pageToken);
+    const res = await fetch(`${GEMINI_API_BASE}/models?${qs.toString()}`, {
+      method: "GET",
+      headers: { "x-goog-api-key": clean },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+    if (!res.ok) {
+      const detail = await readErrorMessage(res);
+      throw new Error(mapHttpError(res.status, detail));
+    }
+    const data = await res.json();
+    if (Array.isArray(data?.models)) all.push(...data.models);
+    pageToken = typeof data?.nextPageToken === "string" ? data.nextPageToken : "";
+    if (!pageToken) break;
   }
-  return true;
+  const models = normalizeGeminiModels(all);
+  saveCachedGeminiModels(models);
+  return models;
+}
+
+export async function verifyGeminiKey(apiKey, signal) {
+  return fetchGeminiModels(apiKey, signal);
 }
 
 function buildInputText(contextPrompt, history) {
